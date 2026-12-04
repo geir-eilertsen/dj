@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** What DJ suggested to each player, and which suggestions the listener skipped. */
 public interface FeedbackStore {
@@ -19,6 +20,9 @@ public interface FeedbackStore {
 
     /** Whether this URL was suggested to this player since {@code since}. */
     boolean wasSuggested(String playerId, String url, Instant since);
+
+    /** The URLs suggested to this player since {@code since}. */
+    Set<String> suggestedSince(String playerId, Instant since);
 
     void recordSkip(Skip skip);
 

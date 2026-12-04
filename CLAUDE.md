@@ -123,7 +123,7 @@ Core flow (`MixService`, settings in `MixSettings`):
 1. Context from LMS. A **fresh** start (`fresh=1`, or a stopped player) with a mood has no
    seeds: the mood alone leads. Seeds: if fresh without a mood (Start DJ from scratch),
    `TimeOfDaySeeds` (5 songs this player played ±90 min of now, same weekday/weekend type,
-   last 8 weeks, 14-day half-life); else request seeds (library or queue ids), else the last
+   last 8 weeks, 14-day half-life; DJ's own suggestions weigh 0.2, one seed per artist); else request seeds (library or queue ids), else the last
    5 queued tracks. Unknown seed and mood artists are looked up on demand (`ArtistEnricher.ensure`,
    max `DJ_SEED_LOOKUP_MS`); streamed artists trigger background `Discoverer.discoverAround`.
 2. `CandidateScorer` ranks the library and, separately, discovered tracks (relevance floor
@@ -132,7 +132,7 @@ Core flow (`MixService`, settings in `MixSettings`):
    ×0.3 (not artists the mood names); mood: its artists and tags are 75% of the artist score
    (`ScoringWeights.mood`; 100% with no seeds, where the listener's taste then multiplies an artist's
    mood score by up to ×2 (`ScoringWeights.taste`): `ListenerTaste` = top 10 artists played on the
-   player in 90 days (30-day half-life), or the library's play counts with <3 artists; the LLM is
+   player in 90 days (30-day half-life, DJ's own suggestions weigh 0.2), or the library's play counts with <3 artists; the LLM is
    told them too), seed-year closeness scaled down to match,
    tracks outside the mood's years ×0.4; Christmas songs (`ChristmasSongs`: title/album words in
    EN/NO/DA/SV/DE/ES, "jul…" spelled out to spare July/Julie/Julia/Jules) are dropped unless in

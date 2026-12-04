@@ -23,6 +23,7 @@ class TimeOfDaySeedsTest {
     private static final ZonedDateTime NOW = ZonedDateTime.of(2026, 10, 11, 9, 0, 0, 0, OSLO);
 
     private final InMemoryPlayHistory history = new InMemoryPlayHistory();
+    private final InMemoryFeedbackStore feedback = new InMemoryFeedbackStore();
 
     @Test
     void picksSongsPlayedAroundThisTimeOnThisPlayer() {
@@ -56,7 +57,7 @@ class TimeOfDaySeedsTest {
         ZonedDateTime lateNight = NOW.withHour(23).withMinute(45);
         played("p1", "after midnight", lateNight.minusWeeks(1).plusMinutes(60));
 
-        TimeOfDaySeeds seeds = new TimeOfDaySeeds(history, Clock.fixed(lateNight.toInstant(), OSLO), new Random(1));
+        TimeOfDaySeeds seeds = new TimeOfDaySeeds(history, feedback, Clock.fixed(lateNight.toInstant(), OSLO), new Random(1));
 
         assertEquals(Set.of("after midnight"), artists(seeds.pick("p1")));
     }
@@ -87,7 +88,7 @@ class TimeOfDaySeedsTest {
         played("p1", "seven weeks ago", NOW.minusWeeks(7));
         int recentFirst = 0;
         for (int seed = 0; seed < 200; seed++) {
-            TimeOfDaySeeds seeds = new TimeOfDaySeeds(history, Clock.fixed(NOW.toInstant(), OSLO), new Random(seed));
+            TimeOfDaySeeds seeds = new TimeOfDaySeeds(history, feedback, Clock.fixed(NOW.toInstant(), OSLO), new Random(seed));
             if (seeds.pick("p1").getFirst().artist().equals("last week")) {
                 recentFirst++;
             }
@@ -95,12 +96,41 @@ class TimeOfDaySeedsTest {
         assertTrue(recentFirst > 150, "recent week picked first " + recentFirst + " of 200 times");
     }
 
-    private TimeOfDaySeeds seeds() {
-        return new TimeOfDaySeeds(history, Clock.fixed(NOW.toInstant(), OSLO), new Random(42));
+    @Test
+    void favoursSongsTheListenerChoseOverDjsSuggestions() {
+        played("p1", "chosen", NOW.minusWeeks(1));
+        Play suggested = played("p1", "suggested", NOW.minusWeeks(1));
+        feedback.suggestions.add(new InMemoryFeedbackStore.Suggestion("p1", suggested.track().url(),
+                suggested.startedAt().minusSeconds(60)));
+        int chosenFirst = 0;
+        for (int seed = 0; seed < 200; seed++) {
+            TimeOfDaySeeds seeds = new TimeOfDaySeeds(history, feedback, Clock.fixed(NOW.toInstant(), OSLO), new Random(seed));
+            if (seeds.pick("p1").getFirst().artist().equals("chosen")) {
+                chosenFirst++;
+            }
+        }
+        assertTrue(chosenFirst > 150, "chosen song picked first " + chosenFirst + " of 200 times");
     }
 
-    private void played(String player, String artist, ZonedDateTime at) {
-        history.record(new Play(player, at.toInstant(), track(String.valueOf(history.plays.size() + 1), artist)));
+    @Test
+    void picksOneSongPerArtist() {
+        for (int i = 0; i < 10; i++) {
+            history.record(new Play("p1", NOW.minusWeeks(1).plusMinutes(i).toInstant(),
+                    track(String.valueOf(i), i < 8 ? "Deftones" : "Artist " + i)));
+        }
+
+        assertEquals(Set.of("Deftones", "Artist 8", "Artist 9"), artists(seeds().pick("p1")));
+        assertEquals(3, seeds().pick("p1").size());
+    }
+
+    private TimeOfDaySeeds seeds() {
+        return new TimeOfDaySeeds(history, feedback, Clock.fixed(NOW.toInstant(), OSLO), new Random(42));
+    }
+
+    private Play played(String player, String artist, ZonedDateTime at) {
+        Play play = new Play(player, at.toInstant(), track(String.valueOf(history.plays.size() + 1), artist));
+        history.record(play);
+        return play;
     }
 
     private static Set<String> artists(List<Track> tracks) {

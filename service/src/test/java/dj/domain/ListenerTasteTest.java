@@ -20,6 +20,7 @@ class ListenerTasteTest {
     private static final String PLAYER = "p1";
 
     private final InMemoryPlayHistory history = new InMemoryPlayHistory();
+    private final InMemoryFeedbackStore feedback = new InMemoryFeedbackStore();
     private List<Track> library = List.of();
 
     @Test
@@ -47,11 +48,24 @@ class ListenerTasteTest {
         assertEquals(List.of("Saga", "Pixies"), List.copyOf(taste().artists().keySet()));
     }
 
+    @Test
+    void countsDjsSuggestionsLessThanWhatTheListenerChose() {
+        play("Deftones", 1);
+        play("Placebo", 1);
+        play("Placebo", 1);
+        play("Placebo", 1);
+        history.plays.stream().filter(p -> p.track().artist().equals("Placebo")).forEach(p -> feedback.suggestions.add(
+                new InMemoryFeedbackStore.Suggestion(PLAYER, p.track().url(), p.startedAt().minusSeconds(60))));
+        play("Saga", 2);
+
+        assertEquals(List.of("Deftones", "Saga", "Placebo"), List.copyOf(taste().artists().keySet()));
+    }
+
     private void play(String artist, int daysAgo) {
         history.record(new Play(PLAYER, NOW.minus(Duration.ofDays(daysAgo)), track(artist, artist)));
     }
 
     private Taste taste() {
-        return new ListenerTaste(history, () -> library, Clock.fixed(NOW, ZoneOffset.UTC)).of(PLAYER);
+        return new ListenerTaste(history, feedback, () -> library, Clock.fixed(NOW, ZoneOffset.UTC)).of(PLAYER);
     }
 }

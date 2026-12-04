@@ -17,9 +17,11 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The listening log, suggestions and skips in a local SQLite database. Plays are queried
@@ -107,6 +109,25 @@ public class SqlitePlayHistory implements PlayHistory, FeedbackStore {
             try (ResultSet rs = select.executeQuery()) {
                 return rs.next() ? Optional.ofNullable(rs.getString(1)) : Optional.empty();
             }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Could not read suggestions", e);
+        }
+    }
+
+    @Override
+    public Set<String> suggestedSince(String playerId, Instant since) {
+        try (Connection db = DriverManager.getConnection(url);
+             PreparedStatement select = db.prepareStatement(
+                     "SELECT DISTINCT url FROM suggestion WHERE player = ? AND suggested_at >= ?")) {
+            select.setString(1, playerId);
+            select.setLong(2, since.toEpochMilli());
+            Set<String> urls = new HashSet<>();
+            try (ResultSet rs = select.executeQuery()) {
+                while (rs.next()) {
+                    urls.add(rs.getString(1));
+                }
+            }
+            return urls;
         } catch (SQLException e) {
             throw new IllegalStateException("Could not read suggestions", e);
         }

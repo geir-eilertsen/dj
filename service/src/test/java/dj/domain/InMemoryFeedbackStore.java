@@ -10,6 +10,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** Test fake for {@link FeedbackStore}. */
 final class InMemoryFeedbackStore implements FeedbackStore {
@@ -35,6 +37,14 @@ final class InMemoryFeedbackStore implements FeedbackStore {
     @Override
     public boolean wasSuggested(String playerId, String url, Instant since) {
         return suggestions.stream().anyMatch(s -> s.playerId().equals(playerId) && s.url().equals(url) && !s.at().isBefore(since));
+    }
+
+    @Override
+    public Set<String> suggestedSince(String playerId, Instant since) {
+        return suggestions.stream()
+                .filter(s -> s.playerId().equals(playerId) && !s.at().isBefore(since))
+                .map(Suggestion::url)
+                .collect(Collectors.toSet());
     }
 
     @Override
