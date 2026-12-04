@@ -58,9 +58,15 @@ Ports (`dj.domain.port`):
   (tracks played straight from TIDAL/Spotify have negative ids but real artist/title).
   Adapter `LmsPlaybackContext` (`status`, own 2 s client: it's on the mix path).
 - `ArtistProfileStore` / `ArtistInfoSource`: artist tags + similar artists. Adapters
-  `SqliteArtistProfileStore` (`dj.db`, mirrored in memory) and `LastFmArtistInfo`
-  (`artist.getSimilar` + `getTopTags`, 250 ms spacing, error 6 = unknown artist).
-- `TopTracksSource`: Last.fm `artist.getTopTracks` (same adapter).
+  `SqliteArtistProfileStore` (`dj.db` schema v2, mirrored in memory) and `ListenBrainzArtistInfo`, no key:
+  MusicBrainz search `artist:"name"` (exact name or alias; namesakes: best score, then most tag
+  votes) gives the MBID and tags (votes / most votes), ListenBrainz labs `similar-artists`
+  (session-based algorithm, score / best) the similar artists; MBIDs cached by name, similar
+  artists' too. MusicBrainz 1.1 s spacing, ListenBrainz 350 ms; 503/429 retried twice.
+  Schema v2 set every Last.fm profile's `fetched_at` to 0: kept, refreshed as looked up.
+- `TopTracksSource`: ListenBrainz `popularity/top-recordings-for-artist/<mbid>` (same adapter).
+- **Last.fm is gone** (2026-12-04): since 2026-12-01 its API needs a paid Pro subscription
+  (error 33 "Pro Required") for every read method.
 - `CatalogPort`: song → playable streaming track. Adapter `LmsTidalCatalog` searches through
   LMS's TIDAL plugin (OPML: Search → query → Songs, `menu:1` gives "Title\nArtist"); needs a
   player id (any connected one); exact artist + `SongTitles` match, so covers/karaoke fail.
@@ -73,7 +79,7 @@ Ports (`dj.domain.port`):
   moods only: a mood that's on stays on, setting it again brings it back).
   Adapter `SqliteMoodStore` (`mood.db`, schema v2).
 - `MoodInterpreter`: request text → `Mood.Style(tags, artists, fromYear, toYear)`, choosing
-  tags from the 150 most common among artists' top 8 Last.fm tags. Adapter
+  tags from the 150 most common among artists' top 8 MusicBrainz tags. Adapter
   `ClaudeMoodInterpreter` (same settings as `ClaudeLlm`); `NoMoodInterpreter` without a key.
   Domain fallback `MoodKeywords` (known tags, library artists ≥4 chars, decades incl. "80-tallet").
 - `PlayerActivityPort`: what each player plays now, queue position, queue slices.
@@ -180,8 +186,7 @@ HTTP API (`dj.adapter.http`): `GET /mix?player=<mac>&seed=<id,id,..>&count=<n>&f
 
 Config via env vars: `LMS_URL` (`http://localhost:9000`), `DJ_PORT` (9010),
 `DJ_CANDIDATES` (50), `DJ_LLM_TIMEOUT_MS` (3000), `DJ_LIBRARY_TTL_MINUTES` (15),
-`DJ_DATA_DIR` (`data`; `/data` in Docker, volume `dj-data`), `LASTFM_API_KEY` (`.env`, never
-logged), `DJ_ENRICH_INTERVAL_HOURS` (24), `DJ_ARTIST_MAX_AGE_DAYS` (30),
+`DJ_DATA_DIR` (`data`; `/data` in Docker, volume `dj-data`), `DJ_ENRICH_INTERVAL_HOURS` (24), `DJ_ARTIST_MAX_AGE_DAYS` (30),
 `DJ_SEED_LOOKUP_MS` (1500), `DJ_DISCOVERY_SHARE` (0.4; 0 disables discovery),
 `TICKETMASTER_API_KEY` (`.env`), `DJ_CONCERT_COUNTRIES` (`europe`), `DJ_CONCERT_LOOKUP_MS` (4000), `DJ_CONCERT_MAX_AGE_HOURS` (24),
 `ANTHROPIC_API_KEY` (`.env`; must be a **workspace-scoped** key, an unscoped one gets 400),
@@ -249,7 +254,9 @@ service → `http://localhost:9000`).
   (`/status` → `lastDiscovery` set).
 - The user plays a lot straight from TIDAL (not the library): never assume seeds are library
   tracks.
-- Last.fm merges same-named artists (TNT); see the namesake guard in `Discoverer`.
+- Same-named artists (TNT: Norwegian rock, Italian hardstyle, Hungarian pop) can be mixed up;
+  see the namesake pick in `ListenBrainzArtistInfo` and the namesake guard in `Discoverer`.
+- MusicBrainz answers 503 "busy" above about one request a second, also for curl by hand.
 - Testing with `player=test` logs "Could not read status for test": LMS drops the connection
   for unknown players. Harmless; real players are fine.
 - Time-of-day history is per player by the user's choice (not household-wide).

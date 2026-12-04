@@ -26,7 +26,8 @@ Source, issues and the plugin: **https://github.com/geir-eilertsen/dj**
 - **Concerts.** Upcoming concerts by the artist that's playing (Europe by default), in track
   info and as a pop-up, and a list of every artist you play that's on tour.
 
-Artist similarity and styles come from Last.fm and are cached locally. If Last.fm, Claude or
+Artist similarity and styles come from ListenBrainz and MusicBrainz (open, no key) and are
+cached locally. If they, Claude or
 the internet is slow or down, DJ uses its own ranking, and if DJ itself is down, LMS falls
 back to its default behaviour: the music never stops because of DJ.
 
@@ -47,7 +48,7 @@ services:
       - TZ=Europe/Oslo        # your time zone: DJ picks music by time of day
       - LMS_URL=http://localhost:9000
     env_file:
-      - path: .env            # LASTFM_API_KEY=..., ANTHROPIC_API_KEY=..., TICKETMASTER_API_KEY=..., one per line
+      - path: .env            # ANTHROPIC_API_KEY=..., TICKETMASTER_API_KEY=..., one per line
         required: false
     volumes:
       - dj-data:/data
@@ -72,7 +73,6 @@ add `https://raw.githubusercontent.com/geir-eilertsen/dj/main/repo.xml`, then ti
 
 | Variable | Get it from | Without it |
 |---|---|---|
-| `LASTFM_API_KEY` | [last.fm/api/account/create](https://www.last.fm/api/account/create) (free) | DJ only knows play counts and release years |
 | `ANTHROPIC_API_KEY` | [console.anthropic.com](https://console.anthropic.com), created **inside a workspace** | No reasons, no Claude ordering; moods by keywords only |
 | `TICKETMASTER_API_KEY` | [developer.ticketmaster.com](https://developer.ticketmaster.com) (free) | Concert dates only from the regional sources ticked in the plugin settings |
 

@@ -20,7 +20,7 @@ public record Mood(String text, Style style, Instant setAt) {
     }
 
     /**
-     * @param tags     style tags in the vocabulary artists are tagged with (Last.fm), lower case
+     * @param tags     style tags in the vocabulary artists are tagged with (MusicBrainz), lower case
      * @param artists  artists the request names or implies
      * @param fromYear first release year wanted, 0 for no limit
      * @param toYear   last release year wanted, 0 for no limit

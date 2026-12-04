@@ -4,7 +4,11 @@ import dj.domain.model.ArtistProfile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.Statement;
 import java.time.Instant;
 import java.util.List;
 
@@ -54,5 +58,30 @@ class SqliteArtistProfileStoreTest {
 
         assertEquals(refreshed, store.find("Opeth").orElseThrow());
         assertTrue(new SqliteArtistProfileStore(db).find("Opeth").orElseThrow().isUnknown());
+    }
+
+    @Test
+    void marksLastFmProfilesStaleButKeepsThem() throws Exception {
+        Path db = dir.resolve("dj.db");
+        try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + db); Statement st = c.createStatement()) {
+            st.executeUpdate("CREATE TABLE artist (key TEXT PRIMARY KEY, name TEXT NOT NULL, fetched_at INTEGER NOT NULL)");
+            st.executeUpdate("CREATE TABLE artist_tag (artist_key TEXT NOT NULL, position INTEGER NOT NULL, tag TEXT NOT NULL,"
+                    + " weight REAL NOT NULL, PRIMARY KEY (artist_key, position))");
+            st.executeUpdate("CREATE TABLE similar_artist (artist_key TEXT NOT NULL, position INTEGER NOT NULL,"
+                    + " name TEXT NOT NULL, match REAL NOT NULL, PRIMARY KEY (artist_key, position))");
+            st.executeUpdate("INSERT INTO artist VALUES ('opeth', 'Opeth', " + FETCHED.toEpochMilli() + ")");
+            st.executeUpdate("INSERT INTO artist_tag VALUES ('opeth', 0, 'progressive metal', 1.0)");
+            st.executeUpdate("PRAGMA user_version = 1");
+        }
+        assertTrue(Files.exists(db));
+
+        ArtistProfile migrated = new SqliteArtistProfileStore(db).find("Opeth").orElseThrow();
+
+        assertEquals(Instant.EPOCH, migrated.fetchedAt());
+        assertEquals(List.of(new ArtistProfile.Tag("progressive metal", 1.0)), migrated.tags());
+        // Only once: profiles fetched after the upgrade stay fresh.
+        SqliteArtistProfileStore store = new SqliteArtistProfileStore(db);
+        store.save(opeth);
+        assertEquals(FETCHED, new SqliteArtistProfileStore(db).find("Opeth").orElseThrow().fetchedAt());
     }
 }

@@ -11,7 +11,7 @@ import java.util.Set;
 
 /** Service settings, read from environment variables. */
 record Config(URI lmsUrl, int port, int candidatePoolSize, Duration llmTimeout, Duration libraryTtl,
-              Path dataDir, Optional<String> lastFmApiKey, Duration enrichmentInterval, Duration artistMaxAge,
+              Path dataDir, Duration enrichmentInterval, Duration artistMaxAge,
               Duration seedLookupTimeout, double discoveryShare,
               Optional<String> anthropicApiKey, String llmModel, String llmLanguage,
               Optional<String> ticketmasterApiKey, Duration concertLookupTimeout,
@@ -25,7 +25,6 @@ record Config(URI lmsUrl, int port, int candidatePoolSize, Duration llmTimeout, 
                 Duration.ofMillis(Long.parseLong(env.getOrDefault("DJ_LLM_TIMEOUT_MS", "5000"))),
                 Duration.ofMinutes(Long.parseLong(env.getOrDefault("DJ_LIBRARY_TTL_MINUTES", "15"))),
                 Path.of(env.getOrDefault("DJ_DATA_DIR", "data")),
-                Optional.ofNullable(env.get("LASTFM_API_KEY")).map(String::strip).filter(k -> !k.isEmpty()),
                 Duration.ofHours(Long.parseLong(env.getOrDefault("DJ_ENRICH_INTERVAL_HOURS", "24"))),
                 Duration.ofDays(Long.parseLong(env.getOrDefault("DJ_ARTIST_MAX_AGE_DAYS", "30"))),
                 Duration.ofMillis(Long.parseLong(env.getOrDefault("DJ_SEED_LOOKUP_MS", "1500"))),
@@ -52,7 +51,6 @@ record Config(URI lmsUrl, int port, int candidatePoolSize, Duration llmTimeout, 
     public String toString() {
         return "Config[lmsUrl=" + lmsUrl + ", port=" + port + ", candidatePoolSize=" + candidatePoolSize
                 + ", llmTimeout=" + llmTimeout + ", libraryTtl=" + libraryTtl + ", dataDir=" + dataDir
-                + ", lastFm=" + (lastFmApiKey.isPresent() ? "configured" : "not configured")
                 + ", enrichmentInterval=" + enrichmentInterval + ", artistMaxAge=" + artistMaxAge
                 + ", seedLookupTimeout=" + seedLookupTimeout + ", discoveryShare=" + discoveryShare
                 + ", llm=" + (anthropicApiKey.isPresent() ? llmModel + " (" + llmLanguage + ")" : "not configured")

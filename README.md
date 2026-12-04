@@ -14,7 +14,7 @@ LMS ──DSTM──▶ plugin/ (Perl) ──GET /mix──▶ service/ (Java) �
 What it does today:
 
 - Follows whatever is playing, from your library or straight from TIDAL/Spotify.
-- Ranks tracks by artist similarity and style tags from Last.fm (cached locally), your play
+- Ranks tracks by artist similarity (ListenBrainz) and style tags (MusicBrainz), cached locally, your play
   counts and release years; avoids what's queued (and other versions of it) and spreads
   artists out.
 - Mixes in about 40% new music from TIDAL: more by your artists, and by similar artists you
@@ -53,10 +53,9 @@ You need:
 - Optional: LMS's TIDAL plugin, signed in, for new music (see below). DJ follows whatever you
   play, including Spotify through Spotty.
 
-**1. Get the keys (optional, both recommended).**
+**1. Get the keys (optional, both recommended).** Artist similarity and styles need no key:
+they come from MusicBrainz and ListenBrainz, which are open.
 
-- A [Last.fm API key](https://www.last.fm/api/account/create) (free) gives DJ artist
-  similarity and styles. Without it DJ only knows play counts and release years.
 - An [Anthropic API key](https://console.anthropic.com) lets Claude pick the final order,
   give reasons and understand moods (about $0.0005 per mix). Create it **inside a
   workspace**; keys outside one are rejected. Without it DJ uses its own ranking.
@@ -64,7 +63,7 @@ You need:
   Without it DJ only knows the shows of the regional sources you tick in the plugin settings.
 
 Put the keys in a file `.env` next to `docker-compose.yml`, one per line
-(`LASTFM_API_KEY=...`). DJ never logs them.
+(`ANTHROPIC_API_KEY=...`). DJ never logs them.
 
 **2. Run the service.** Save this as `docker-compose.yml`:
 
@@ -79,7 +78,7 @@ services:
       - LMS_URL=http://localhost:9000
       # - DJ_CONCERT_COUNTRIES=europe   # or e.g. US,CA, or all
     env_file:
-      - path: .env            # LASTFM_API_KEY=..., ANTHROPIC_API_KEY=..., TICKETMASTER_API_KEY=..., one per line
+      - path: .env            # ANTHROPIC_API_KEY=..., TICKETMASTER_API_KEY=..., one per line
         required: false
     volumes:
       - dj-data:/data
@@ -94,8 +93,8 @@ docker compose up -d
 curl localhost:9010/health      # {"status":"ok"}
 ```
 
-In the background DJ now looks up your artists on Last.fm (a few minutes for a thousand
-artists) and, if LMS's TIDAL plugin is signed in, finds new music by them and similar
+In the background DJ now looks up your artists on MusicBrainz and ListenBrainz (about two
+seconds per artist, MusicBrainz allows one request a second) and, if LMS's TIDAL plugin is signed in, finds new music by them and similar
 artists. `curl localhost:9010/status` shows how far it has come.
 
 **3. Install the LMS plugin** from its repository:
@@ -124,7 +123,7 @@ DJ sends no telemetry. What leaves your network, and only with that service's ke
 
 | Service | What DJ sends |
 |---|---|
-| Last.fm | Names of your artists, to look up similar artists, styles and top songs |
+| MusicBrainz, ListenBrainz | Names of your artists, to look up similar artists, styles and top songs |
 | Anthropic (Claude) | For each mix: the player's name, day and time, your mood request, the last 8 songs played and about 50 candidate songs (artist, title, album, year, styles). With **Mood from photos…**: the photos you take or choose, and the day and time (the photos are never stored) |
 | Ticketmaster | Names of your artists, to look up concerts |
 | TIDAL (through LMS's TIDAL plugin) | Searches for songs to play, from your TIDAL account |
@@ -140,9 +139,9 @@ tick them; nothing about you is sent.
 - **DJ doesn't add songs when the queue runs out:** choose *DJ (AI suggestions)* under
   *Settings → Player → Don't Stop The Music* (Start DJ does this for you). Repeat must be off.
   If LMS's own random mix is running on the player, DSTM never asks DJ: clear the queue.
-- **No reasons, or the same artists every time:** check `curl localhost:9010/status`; `lastFm`
-  and `llm` show whether the keys were picked up. The first Last.fm lookup of a big library
-  takes a few minutes.
+- **No reasons, or the same artists every time:** check `curl localhost:9010/status`; `llm`
+  shows whether the Anthropic key was picked up and `artistProfiles` how many artists DJ knows.
+  The first lookup of a big library takes a while (about two seconds per artist).
 - **No concerts:** the first check of all your artists starts two minutes after the service
   starts, and takes about a second per artist. `lastConcertScan` in `/status` shows the result.
 - **Logs:** `docker compose logs dj` for the service; for the plugin, set *Settings →
@@ -224,8 +223,8 @@ It is looked up if the last lookup is over a day old (`504` if that takes over 4
 finishes in the background). `GET /concerts` returns `{"artists":[{"artist","concerts"}]}` for
 every artist with concerts, by the date of their next one. `404` with no concert source.
 
-`GET /status` shows the number of artist profiles and discovered tracks, whether Last.fm is
-configured, and the last enrichment and discovery results. Errors return
+`GET /status` shows the number of artist profiles and discovered tracks, where artist info
+comes from, and the last enrichment and discovery results. Errors return
 `400` for a bad request, `503` if LMS can't be reached, and `{"error": "..."}` as the body.
 
 ### Configuration (environment variables)
@@ -238,7 +237,6 @@ configured, and the last enrichment and discovery results. Errors return
 | `DJ_LLM_TIMEOUT_MS` | `5000` | Give up on the LLM after this long |
 | `DJ_LIBRARY_TTL_MINUTES` | `15` | How long the library snapshot is reused |
 | `DJ_DATA_DIR` | `data` (`/data` in Docker) | Where the SQLite database lives |
-| `LASTFM_API_KEY` | (none) | Enables artist similarity and tags. Put it in `.env` |
 | `DJ_ENRICH_INTERVAL_HOURS` | `24` | How often artist info is refreshed |
 | `DJ_ARTIST_MAX_AGE_DAYS` | `30` | When artist info and discovered music count as stale |
 | `DJ_SEED_LOOKUP_MS` | `1500` | Max wait for looking up an unknown artist during a mix |
@@ -251,20 +249,17 @@ configured, and the last enrichment and discovery results. Errors return
 | `DJ_CONCERT_COUNTRIES` | `europe` | Countries whose concerts are shown: ISO codes and/or `europe`, or `all` |
 | `DJ_CONCERT_MAX_AGE_HOURS` | `24` | How long a concert lookup is reused; also how often all artists are checked |
 
-### Last.fm
+### MusicBrainz and ListenBrainz
 
-Artist similarity and style tags come from Last.fm. They are fetched in the background
-and stored in SQLite, so suggestions keep working when Last.fm or the internet is down.
+Style tags come from [MusicBrainz](https://musicbrainz.org), similar artists and each
+artist's most played songs from [ListenBrainz](https://listenbrainz.org). Both are open and
+need no key. They are fetched in the background and stored in SQLite, so suggestions keep
+working when they or the internet are down. The first run takes about two seconds per artist
+(MusicBrainz allows one request a second); check progress with `curl localhost:9010/status`.
 
-1. Create an API key at https://www.last.fm/api/account/create.
-2. Put it in `.env` next to `docker-compose.yml` (gitignored in this repository):
-   ```
-   LASTFM_API_KEY=your_key_here
-   ```
-3. Run `docker compose up -d`. The first run takes a few minutes for a thousand artists.
-   Check progress with `curl localhost:9010/status`.
-
-Without a key the service still works, ranking by play counts and years only.
+DJ used Last.fm until Last.fm started requiring a paid Pro subscription for its API
+(December 2026). Profiles fetched from Last.fm are kept and replaced as artists are looked up
+again, so `LASTFM_API_KEY` can be removed from `.env`.
 
 ### Claude
 
@@ -375,7 +370,7 @@ queue with 10 songs for it and keeps following it in everything it adds, until y
 **Clear mood**, use **Start DJ**, or 4 hours pass. Your last 5 moods for the player are listed
 under the fixed items for one tap.
 
-Claude turns the words into style tags (from the Last.fm tags your artists have), artists and
+Claude turns the words into style tags (from the MusicBrainz tags your artists have), artists and
 years, once, when you set the mood. The mood then counts for 75% of how well each song fits
 (the rest follows what's playing), songs outside the requested years score lower, and Claude
 is told the request when it picks. Without Claude, DJ spots known tags, artist names and

@@ -14,7 +14,7 @@ service/target/
 *~
 *.swp
 
-# Local secrets (LASTFM_API_KEY, future LLM keys)
+# Local secrets (ANTHROPIC_API_KEY, TICKETMASTER_API_KEY)
 .env
 
 # Local data (SQLite), when run outside Docker

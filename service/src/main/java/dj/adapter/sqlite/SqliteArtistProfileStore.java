@@ -29,7 +29,8 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class SqliteArtistProfileStore implements ArtistProfileStore {
 
-    private static final int SCHEMA_VERSION = 1;
+    /** 2: profiles came from Last.fm until then, and are refreshed from the new source. */
+    private static final int SCHEMA_VERSION = 2;
 
     private final String url;
     private final Map<String, ArtistProfile> cache = new ConcurrentHashMap<>();
@@ -155,6 +156,10 @@ public class SqliteArtistProfileStore implements ArtistProfileStore {
                         match      REAL NOT NULL,
                         PRIMARY KEY (artist_key, position)
                     )""");
+            if (version == 1) {
+                // Kept for mixes meanwhile, but stale: enrichment fetches them again.
+                st.executeUpdate("UPDATE artist SET fetched_at = 0");
+            }
             st.executeUpdate("PRAGMA user_version = " + SCHEMA_VERSION);
         }
     }

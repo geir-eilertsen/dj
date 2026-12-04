@@ -2,7 +2,7 @@ package dj.domain.port;
 
 import java.util.List;
 
-/** An online source of an artist's most popular songs (e.g. Last.fm). Background use only. */
+/** An online source of an artist's most popular songs (e.g. ListenBrainz). Background use only. */
 public interface TopTracksSource {
 
     /**

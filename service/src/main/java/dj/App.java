@@ -4,7 +4,7 @@ import dj.adapter.claude.ClaudeLlm;
 import dj.adapter.claude.ClaudeMoodInterpreter;
 import dj.adapter.claude.ClaudePhotoReader;
 import dj.adapter.http.MixHttpServer;
-import dj.adapter.lastfm.LastFmArtistInfo;
+import dj.adapter.listenbrainz.ListenBrainzArtistInfo;
 import dj.adapter.lms.LmsJsonRpcClient;
 import dj.adapter.lms.LmsLibrary;
 import dj.adapter.lms.LmsPlaybackContext;
@@ -79,15 +79,14 @@ public final class App {
         HistoryRecorder recorder = new HistoryRecorder(
                 new LmsPlayerActivity(new LmsJsonRpcClient(config.lmsUrl(), Duration.ofSeconds(5))), history, history,
                 Clock.systemUTC());
-        Optional<LastFmArtistInfo> lastFm = config.lastFmApiKey().map(LastFmArtistInfo::new);
-        Optional<ArtistEnricher> enricher = lastFm.map(source -> new ArtistEnricher(
-                library, source, profiles, Clock.systemUTC(), config.artistMaxAge()));
+        ListenBrainzArtistInfo artistInfo = new ListenBrainzArtistInfo();
+        ArtistEnricher enricher = new ArtistEnricher(library, artistInfo, profiles, Clock.systemUTC(), config.artistMaxAge());
         // TIDAL searches are on the background path only, so a generous timeout is fine.
         LmsTidalCatalog tidal = new LmsTidalCatalog(new LmsJsonRpcClient(config.lmsUrl(), Duration.ofSeconds(15)));
-        Optional<Discoverer> discoverer = enricher
-                .filter(e -> config.discoveryShare() > 0)
-                .map(e -> new Discoverer(library, profiles, e, lastFm.get(), tidal, discovered, Clock.systemUTC(),
-                        config.artistMaxAge()));
+        Optional<Discoverer> discoverer = config.discoveryShare() > 0
+                ? Optional.of(new Discoverer(library, profiles, enricher, artistInfo, tidal, discovered, Clock.systemUTC(),
+                        config.artistMaxAge()))
+                : Optional.empty();
 
         Optional<ClaudeLlm> claude = config.anthropicApiKey().map(key -> new ClaudeLlm(
                 key, config.llmModel(), config.llmLanguage(), config.llmTimeout().plusMillis(500), profiles));
@@ -110,7 +109,7 @@ public final class App {
                 }),
                 llm,
                 playbackContext,
-                enricher,
+                Optional.of(enricher),
                 discoverer,
                 new TimeOfDaySeeds(history, history, Clock.systemDefaultZone(), new Random()),
                 new ListenerTaste(history, history, library, Clock.systemUTC()),
@@ -148,7 +147,7 @@ public final class App {
         MixHttpServer server = new MixHttpServer(mixService, history, moods, config.port(), () -> {
             Map<String, Object> status = new LinkedHashMap<>();
             status.put("artistProfiles", profiles.size());
-            status.put("lastFm", config.lastFmApiKey().isPresent());
+            status.put("artistInfo", "MusicBrainz + ListenBrainz");
             status.put("llm", config.anthropicApiKey().isPresent() ? config.llmModel() : null);
             status.put("lastEnrichment", lastEnrichment.get());
             status.put("discoveredTracks", discovered.allTracks().size());
@@ -179,26 +178,22 @@ public final class App {
         });
 
         scheduler.scheduleWithFixedDelay(recorder::poll, 15, 10, TimeUnit.SECONDS);
-        if (enricher.isPresent()) {
-            scheduler.scheduleWithFixedDelay(() -> {
+        scheduler.scheduleWithFixedDelay(() -> {
+            try {
+                lastEnrichment.set(enricher.enrich());
+            } catch (RuntimeException e) {
+                LOG.log(Level.WARNING, "Artist enrichment failed", e);
+            }
+            if (discoverer.isPresent()) {
                 try {
-                    lastEnrichment.set(enricher.get().enrich());
+                    lastDiscovery.set(discoverer.get().discoverAll());
                 } catch (RuntimeException e) {
-                    LOG.log(Level.WARNING, "Artist enrichment failed", e);
+                    LOG.log(Level.WARNING, "Discovery failed", e);
                 }
-                if (discoverer.isPresent()) {
-                    try {
-                        lastDiscovery.set(discoverer.get().discoverAll());
-                    } catch (RuntimeException e) {
-                        LOG.log(Level.WARNING, "Discovery failed", e);
-                    }
-                }
-            }, 10, config.enrichmentInterval().toSeconds(), TimeUnit.SECONDS);
-        } else {
-            LOG.log(Level.WARNING, "LASTFM_API_KEY not set: no artist similarity, mixes use play counts and years only");
-        }
+            }
+        }, 10, config.enrichmentInterval().toSeconds(), TimeUnit.SECONDS);
 
-        // After the library has loaded; independent of Last.fm
+        // After the library has loaded
         scheduler.scheduleWithFixedDelay(concertScan, 120, config.concertMaxAge().toSeconds(), TimeUnit.SECONDS);
 
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {

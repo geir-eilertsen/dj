@@ -4,7 +4,7 @@ import dj.domain.model.ArtistProfile;
 
 import java.util.Optional;
 
-/** An online source of artist information (e.g. Last.fm). Only used by background enrichment. */
+/** An online source of artist information (e.g. ListenBrainz). Only used by background enrichment. */
 public interface ArtistInfoSource {
 
     /**
