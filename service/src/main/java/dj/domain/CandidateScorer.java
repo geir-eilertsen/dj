@@ -32,7 +32,8 @@ import java.util.random.RandomGenerator;
  * penalised; and the final order is spread across artists so the top of the list isn't one
  * artist's discography. Artists that relate to neither the seeds nor the mood come after every
  * one that does, so play count and noise can't lift them above music that fits. A mood without
- * seeds favours artists close to the listener's taste among those that fit it.
+ * seeds favours artists close to the listener's taste among those that fit it. Songs and artists
+ * the player has heard in the last hours and days count less ({@link RecentPlays}).
  */
 public final class CandidateScorer {
 
@@ -93,6 +94,15 @@ public final class CandidateScorer {
      */
     public List<Track> rank(Collection<Track> library, List<Track> seeds, List<Track> queue, int limit,
                             double minRelevance, Mood.Style mood, Taste taste) {
+        return rank(library, seeds, queue, limit, minRelevance, mood, taste, RecentPlays.NONE);
+    }
+
+    /**
+     * Like {@link #rank(Collection, List, List, int, double, Mood.Style, Taste)}; songs and artists
+     * the player has heard lately count less, artists the mood asks for excepted.
+     */
+    public List<Track> rank(Collection<Track> library, List<Track> seeds, List<Track> queue, int limit,
+                            double minRelevance, Mood.Style mood, Taste taste, RecentPlays played) {
         SeedProfile seed = seedProfile(seeds);
         MoodProfile wanted = moodProfile(mood);
         TasteProfile liked = tasteProfile(taste);
@@ -135,6 +145,7 @@ public final class CandidateScorer {
                 score *= weights.outOfEraFactor();
             }
             score *= penalties.factor(track, weights);
+            score *= played.factor(track, weights, wanted.groups.contains(group));
             scored.add(new Scored(track, group, score, artistScores.get(artist) > 0));
         }
         List<Track> ranked = new ArrayList<>(spreadArtists(scored.stream().filter(Scored::related).toList(), limit));

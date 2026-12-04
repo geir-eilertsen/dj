@@ -116,6 +116,7 @@ public final class App {
                 new ListenerTaste(history, library, Clock.systemUTC()),
                 moods,
                 history,
+                history,
                 Clock.systemUTC(),
                 executor,
                 new MixSettings(config.candidatePoolSize(), config.llmTimeout(), config.seedLookupTimeout(),

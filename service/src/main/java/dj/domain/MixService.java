@@ -13,12 +13,14 @@ import dj.domain.port.DiscoveryStore;
 import dj.domain.port.FeedbackStore;
 import dj.domain.port.LibraryPort;
 import dj.domain.port.LlmPort;
+import dj.domain.port.PlayHistory;
 import dj.domain.port.PlaybackContextPort;
 import dj.domain.port.SimilarityPort;
 
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -74,6 +76,7 @@ public final class MixService {
     private final ListenerTaste taste;
     private final MoodService moods;
     private final FeedbackStore feedback;
+    private final PlayHistory history;
     private final Clock clock;
     private final Executor executor;
     private final MixSettings settings;
@@ -82,13 +85,14 @@ public final class MixService {
      * @param enricher   looks up unknown seed artists; empty if there is no online source
      * @param discoverer finds music around artists played from a streaming service; empty if disabled
      * @param taste      the listener's favourite artists, which steer a mood started from scratch
+     * @param history    what each player played lately, which mixes then repeat less
      * @param executor   runs the LLM call, seed lookups and discovery so they can be abandoned or left running
      */
     public MixService(LibraryPort library, DiscoveryStore discovered, SimilarityPort similarity,
                       CandidateScorer scorer, LlmPort llm, PlaybackContextPort playbackContext,
                       Optional<ArtistEnricher> enricher, Optional<Discoverer> discoverer,
-                      TimeOfDaySeeds timeOfDaySeeds, ListenerTaste taste, MoodService moods, FeedbackStore feedback, Clock clock,
-                      Executor executor, MixSettings settings) {
+                      TimeOfDaySeeds timeOfDaySeeds, ListenerTaste taste, MoodService moods, FeedbackStore feedback, PlayHistory history,
+                      Clock clock, Executor executor, MixSettings settings) {
         this.library = Objects.requireNonNull(library);
         this.discovered = Objects.requireNonNull(discovered);
         this.similarity = Objects.requireNonNull(similarity);
@@ -101,6 +105,7 @@ public final class MixService {
         this.taste = Objects.requireNonNull(taste);
         this.moods = Objects.requireNonNull(moods);
         this.feedback = Objects.requireNonNull(feedback);
+        this.history = Objects.requireNonNull(history);
         this.clock = Objects.requireNonNull(clock);
         this.executor = Objects.requireNonNull(executor);
         this.settings = Objects.requireNonNull(settings);
@@ -151,6 +156,17 @@ public final class MixService {
         } catch (RuntimeException e) {
             LOG.log(Level.WARNING, "Could not work out the taste on " + playerId + "; mixing without it", e);
             return Taste.NONE;
+        }
+    }
+
+    /** A failing history mustn't stop the music. */
+    private RecentPlays recentPlaysOn(String playerId) {
+        try {
+            Instant now = clock.instant();
+            return RecentPlays.from(history.playsOn(playerId, now.minus(RecentPlays.MEMORY)), now);
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "Could not read recent plays on " + playerId + "; mixing without them", e);
+            return RecentPlays.NONE;
         }
     }
 
@@ -222,6 +238,7 @@ public final class MixService {
         boolean christmas = ChristmasSongs.wanted(context.localTime().toLocalDate(), mood,
                 brief.mood().map(Mood::text).orElse(""), seeds);
         Predicate<Track> allowed = t -> christmas || !ChristmasSongs.isChristmasSong(t);
+        RecentPlays played = recentPlaysOn(request.playerId());
 
         Map<TrackId, Track> pool = new LinkedHashMap<>();
         // Artists aren't tagged "christmas", so asking for Christmas music wouldn't rank its songs.
@@ -229,7 +246,7 @@ public final class MixService {
             List<Track> christmasSongs = new ArrayList<>(all);
             christmasSongs.addAll(discovered.allTracks());
             christmasSongs.removeIf(t -> !ChristmasSongs.isChristmasSong(t));
-            scorer.rank(christmasSongs, seeds, queue, poolSize, Double.NEGATIVE_INFINITY, mood, brief.taste())
+            scorer.rank(christmasSongs, seeds, queue, poolSize, Double.NEGATIVE_INFINITY, mood, brief.taste(), played)
                     .forEach(t -> pool.putIfAbsent(t.id(), t));
         }
         for (Track track : neighbours(request.seeds(), poolSize)) {
@@ -240,10 +257,10 @@ public final class MixService {
         }
 
         List<Track> fromLibrary = scorer.rank(all.stream().filter(allowed).toList(), seeds, queue, poolSize,
-                Double.NEGATIVE_INFINITY, mood, brief.taste());
+                Double.NEGATIVE_INFINITY, mood, brief.taste(), played);
         List<Track> fromDiscovery = settings.discoveryShare() > 0
                 ? scorer.rank(discovered.allTracks().stream().filter(allowed).toList(), seeds, queue, poolSize,
-                        MixSettings.DISCOVERY_MIN_RELEVANCE, mood, brief.taste())
+                        MixSettings.DISCOVERY_MIN_RELEVANCE, mood, brief.taste(), played)
                 : List.of();
         for (Track track : interleave(fromLibrary, fromDiscovery, settings.discoveryShare())) {
             if (pool.size() == poolSize) {

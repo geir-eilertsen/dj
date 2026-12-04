@@ -530,7 +530,7 @@ class MixServiceTest {
                 new ListenerTaste(history, library, java.time.Clock.systemUTC()),
                 new MoodService(moods, (request, tags) -> Mood.Style.NONE, profiles, library, java.time.Clock.systemUTC(),
                         executor, Duration.ofSeconds(1)),
-                feedback,
+                feedback, history,
                 java.time.Clock.systemUTC(), executor,
                 new MixSettings(10, LLM_TIMEOUT, seedLookupTimeout, discoveryShare));
         return service.mix(new MixRequest(PLAYER, seeds, count, fresh));

@@ -137,7 +137,9 @@ Core flow (`MixService`, settings in `MixSettings`):
    tracks outside the mood's years ×0.4; Christmas songs (`ChristmasSongs`: title/album words in
    EN/NO/DA/SV/DE/ES, "jul…" spelled out to spare July/Julie/Julia/Jules) are dropped unless in
    season (first Sunday of Advent to 6 Jan, player's local date), the mood asks for them, or a
-   seed is one; skip penalties (song ×0.4, artist ×0.85 per skip, 60-day half-life); artist
+   seed is one; skip penalties (song ×0.4, artist ×0.85 per skip, 60-day half-life); recent
+   plays on the player (`RecentPlays`, 14 days: song ×0.2 per play, 72 h half-life; artist ×0.5 per
+   play, 6 h half-life; not artists the mood names), so DJ's own picks don't keep coming back; artist
    spreading. Library and discovered lists are interleaved (`DJ_DISCOVERY_SHARE` 0.4 →
    L L D L D).
 3. LLM picks by ID only under a timeout; `TrackSelection` discards unknown IDs, dedupes, caps

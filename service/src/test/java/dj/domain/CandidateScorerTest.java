@@ -183,6 +183,39 @@ class CandidateScorerTest {
     }
 
     @Test
+    void ranksSongsAndArtistsHeardLatelyLower() {
+        java.time.Instant now = java.time.Instant.parse("2026-10-12T12:00:00Z");
+        Track otherKatatonia = track("15", "Katatonia", 2006, 0);
+        // Katatonia played an hour ago; Porcupine Tree's song two days ago, its artist long forgotten.
+        RecentPlays played = RecentPlays.from(List.of(
+                new dj.domain.model.Play("p1", now.minusSeconds(3600), katatonia),
+                new dj.domain.model.Play("p1", now.minus(java.time.Duration.ofDays(2)), porcupineTree)), now);
+
+        List<Track> ranked = scorer().rank(List.of(katatonia, otherKatatonia, porcupineTree, stevenWilson),
+                List.of(opethSeed), List.of(), 4, Double.NEGATIVE_INFINITY, Mood.Style.NONE, Taste.NONE, played);
+
+        // Unheard, Katatonia's other song would still lead; the song heard drops to last, and
+        // Porcupine Tree's song heard two days ago falls below Steven Wilson.
+        assertEquals(ids("15", "12", "11", "10"), Tracks.ids(ranked));
+    }
+
+    @Test
+    void recentPlaysFadeAndSpareArtistsTheMoodAsksFor() {
+        java.time.Instant now = java.time.Instant.parse("2026-10-12T12:00:00Z");
+        RecentPlays justNow = RecentPlays.from(List.of(new dj.domain.model.Play("p1", now, katatonia)), now);
+        RecentPlays lastWeek = RecentPlays.from(List.of(
+                new dj.domain.model.Play("p1", now.minus(java.time.Duration.ofDays(7)), katatonia)), now);
+        Track otherKatatonia = track("15", "Katatonia", 2006, 0);
+
+        assertEquals(0.2 * 0.5, justNow.factor(katatonia, ScoringWeights.DEFAULTS, false), 1e-9);
+        assertEquals(0.5, justNow.factor(otherKatatonia, ScoringWeights.DEFAULTS, false), 1e-9);
+        assertEquals(1.0, justNow.factor(otherKatatonia, ScoringWeights.DEFAULTS, true), 1e-9);
+        assertTrue(lastWeek.factor(katatonia, ScoringWeights.DEFAULTS, false) > 0.7,
+                "a week-old play barely counts");
+        assertEquals(1.0, RecentPlays.NONE.factor(katatonia, ScoringWeights.DEFAULTS, false));
+    }
+
+    @Test
     void respectsTheLimit() {
         List<Track> ranked = scorer().rank(List.of(abba, katatonia, porcupineTree), List.of(opethSeed), List.of(), 2);
 
