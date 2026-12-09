@@ -5,6 +5,13 @@ plugin for more tracks; the plugin asks the Java suggestion service, which picks
 from the LMS library. Later: acoustic similarity, listening history, LLM reranking,
 natural-language requests and explanations.
 
+## Household systems map
+
+dj is one of the household's systems. Who owns which fact, how the systems
+talk, and what dj must never do: the Household systems map,
+https://claude.ai/artifact/EjP2MSvovHUynzgsPJhGEp. Read it before changing what
+this repo does; when its job changes, the map changes in the same step.
+
 ## Environment (host "media", 192.168.3.118)
 
 - LMS 9.1.1 runs in Docker (`lmscommunity/lyrionmusicserver`, container `lms`),
